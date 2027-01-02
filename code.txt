@@ -1,91 +1,347 @@
-// js/otherF1Model.js — Carrousel horizontal de sélection des modèles 3D F1 avec glissement fluide (420 ms)
-// Utilise UI_THEME (3 niveaux + bgPopup) avec fond quadrillé style HUD et cartes teintées selon BASE_COLOR.
+<!DOCTYPE html>
+<html lang="fr">
 
+<head>
+    <meta charset="UTF-8">
+    <title>XR Archive — Home</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;500;600;700;800&display=swap"
+        rel="stylesheet">
+    <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
+    <!-- Composants F1 chargés dans la même scène -->
+    <script src="../f1/js/f1Rotate.js"></script>
+    <script src="../f1/js/annotation.js"></script>
+    <script src="../f1/js/interaction.js"></script>
+    <style>
+        html,
+        body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #050c14;
+            font-family: "Open Sans", sans-serif;
+        }
+
+        #btn-ar {
+            position: fixed;
+            top: 16px;
+            left: 16px;
+            z-index: 9999;
+            padding: 10px 18px;
+            background: transparent;
+            border: 2px solid transparent;
+            color: #ffffff;
+            font-family: "Open Sans", sans-serif;
+            font-weight: 700;
+            font-size: 14px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+
+<body>
+    <button id="btn-ar">PASSER EN AR (PASSTHROUGH)</button>
+
+    <a-scene xr-mode-ui="enabled: true;" webxr="optionalFeatures: hit-test, local-floor, hand-tracking;"
+        renderer="alpha: true; antialias: false; precision: mediump;" cursor="rayOrigin: mouse"
+        raycaster="objects: .cliquable">
+
+        <!-- Préchargement unique des modèles F1 -->
+        <a-assets timeout="30000">
+            <a-asset-item id="f1-assemblee-asset" src="../f1/assets/f1.glb"></a-asset-item>
+            <a-asset-item id="f1-eclatee-asset" src="../f1/assets/f1_eclatee.glb"></a-asset-item>
+        </a-assets>
+
+        <!-- Voile d'assombrissement du passthrough -->
+        <a-sphere id="dim-sphere" radius="12"
+            material="color: #000000; opacity: 0.95; transparent: true; side: back; depthWrite: false; shader: flat;"></a-sphere>
+
+        <!-- Lumières -->
+        <a-light type="ambient" intensity="1.2"></a-light>
+        <a-light type="directional" position="2 4 2" intensity="1.5"></a-light>
+
+        <!-- Conteneur des modules (f1, puis futurs ADN, ARN...) -->
+        <a-entity id="module-container" visible="false">
+            <a-entity id="f1-root" position="0 0.85 -1.0" scale="0.15 0.15 0.15" auto-rotate="speed: 12" xr-manipulate>
+                <a-ring id="explode-pulse" position="0 0.4 0" rotation="-90 0 0" radius-inner="0.4" radius-outer="0.65"
+                    scale="0.1 0.1 0.1" material="opacity: 0; transparent: true; side: double; shader: flat;"
+                    visible="false"></a-ring>
+                <a-entity id="f1-assemblee" gltf-model="#f1-assemblee-asset" visible="true"></a-entity>
+                <a-entity id="f1-eclatee" gltf-model="#f1-eclatee-asset" visible="false"></a-entity>
+            </a-entity>
+        </a-entity>
+
+        <!-- Contrôleurs Meta Quest 3 -->
+        <a-entity id="hand-right" laser-controls="hand: right" raycaster="objects: .cliquable"></a-entity>
+        <a-entity id="hand-left" laser-controls="hand: left" raycaster="objects: .cliquable"></a-entity>
+
+        <!-- Hand Tracking Meta Quest 3 -->
+        <a-entity id="hand-right-tracking" hand-tracking-controls="hand: right;"
+            raycaster="objects: .cliquable"></a-entity>
+        <a-entity id="hand-left-tracking" hand-tracking-controls="hand: left;"
+            raycaster="objects: .cliquable"></a-entity>
+    </a-scene>
+
+    <script>
+        let isTransitioning = false;
+        let currentVueEclatee = false;
+
+        window.setVueEclatee = function (active) {
+            const assemblee = document.getElementById('f1-assemblee');
+            const eclatee = document.getElementById('f1-eclatee');
+            const pulse = document.getElementById('explode-pulse');
+            if (!assemblee || !eclatee) return;
+
+            if (isTransitioning || active === currentVueEclatee) return;
+            isTransitioning = true;
+            currentVueEclatee = active;
+
+            const outgoing = active ? assemblee : eclatee;
+            const incoming = active ? eclatee : assemblee;
+
+            if (pulse) {
+                pulse.setAttribute('visible', true);
+                pulse.setAttribute('scale', '0.5 0.5 0.5');
+                pulse.setAttribute('material', 'opacity', 0.85);
+                pulse.setAttribute('animation__scale', {
+                    property: 'scale',
+                    to: '5.5 5.5 5.5',
+                    dur: 550,
+                    easing: 'easeOutQuad'
+                });
+                pulse.setAttribute('animation__fade', {
+                    property: 'material.opacity',
+                    to: 0,
+                    dur: 550,
+                    easing: 'easeOutQuad'
+                });
+            }
+
+            outgoing.setAttribute('animation__out', {
+                property: 'scale',
+                to: '0.88 0.88 0.88',
+                dur: 180,
+                easing: 'easeInQuad'
+            });
+
+            setTimeout(() => {
+                outgoing.setAttribute('visible', false);
+                outgoing.setAttribute('scale', '1 1 1');
+                outgoing.removeAttribute('animation__out');
+
+                incoming.setAttribute('scale', '0.88 0.88 0.88');
+                incoming.setAttribute('visible', true);
+                incoming.setAttribute('animation__in', {
+                    property: 'scale',
+                    to: '1 1 1',
+                    dur: 340,
+                    easing: 'easeOutBack'
+                });
+
+                setTimeout(() => {
+                    incoming.removeAttribute('animation__in');
+                    if (pulse) {
+                        pulse.setAttribute('visible', false);
+                        pulse.removeAttribute('animation__scale');
+                        pulse.removeAttribute('animation__fade');
+                    }
+                    isTransitioning = false;
+                }, 360);
+            }, 180);
+        };
+    </script>
+
+    <script type="module">
+        import { initHomeMenu } from './js/homeMenu.js';
+        import { UI_THEME } from '../share/uiTheme.js';
+
+        const sceneEl = document.querySelector('a-scene');
+        const btnAr = document.getElementById('btn-ar');
+        const explodePulse = document.getElementById('explode-pulse');
+        const handRightTracking = document.getElementById('hand-right-tracking');
+        const handLeftTracking = document.getElementById('hand-left-tracking');
+        let f1Loaded = false;
+
+        // Applique le thème centralisé aux éléments HTML et 3D
+        if (btnAr) {
+            btnAr.style.background = UI_THEME.ultraLight;
+            btnAr.style.borderColor = UI_THEME.baseColor;
+            btnAr.style.color = UI_THEME.text;
+            if (sceneEl) {
+                btnAr.addEventListener('click', () => {
+                    sceneEl.enterAR();
+                });
+            }
+        }
+        if (explodePulse) {
+            explodePulse.setAttribute('material', 'color', UI_THEME.baseColor);
+        }
+        if (handRightTracking) {
+            handRightTracking.setAttribute('hand-tracking-controls', `hand: right; modelColor: ${UI_THEME.baseColor};`);
+        }
+        if (handLeftTracking) {
+            handLeftTracking.setAttribute('hand-tracking-controls', `hand: left; modelColor: ${UI_THEME.baseColor};`);
+        }
+
+        function start() {
+            initHomeMenu({
+                sceneEl,
+                onSelectItem: async (item) => {
+                    if (!item || !item.url) return;
+
+                    // Si c'est la F1, on l'affiche dans la même scène (zéro coupure de passthrough)
+                    if (item.url.includes('f1') || item.url.includes('F1XR')) {
+                        if (!f1Loaded) {
+                            f1Loaded = true;
+                            await import('../f1/js/mainF1.js');
+                        }
+                        return;
+                    }
+
+                    // Fallback pour les futurs modules non encore intégrés en SPA
+                    window.location.href = item.url;
+                }
+            });
+        }
+
+        if (sceneEl.hasLoaded) {
+            start();
+        } else {
+            sceneEl.addEventListener('loaded', start);
+        }
+    </script>
+</body>
+
+</html>
+
+
+
+
+
+// js/homeMenu.js — Grille 4x4 mosaïque dans un cadre sci-fi transparent + bouton Quitter + Slider Passthrough
+// Préparé pour fonctionner en page unique (SPA) : appelle les modules (f1, ADN, ARN...) sans couper le passthrough.
+
+import { getPassthroughLevel, applyPassthroughLevel, drawSciFiSlider } from '../../share/passthroughSlider.js?v=1';
 import { UI_FONT, onFontReady } from '../../share/fonts.js';
 import { UI_THEME } from '../../share/uiTheme.js';
 
-/**
- * Initialise le panneau carrousel des modèles 3D F1 dans la scène A-Frame.
- */
-export function initOtherF1Model({ sceneEl, onSelectModel }) {
-    // --- Dimensions du canvas 2D et nombre de cartes visibles en même temps ---
-    const W = 1280;
-    const H = 560;
-    const VISIBLE_COUNT = 3;
+function drawImageCover(ctx, img, x, y, w, h) {
+    const imgRatio = img.width / img.height;
+    const boxRatio = w / h;
+    let sx = 0, sy = 0, sw = img.width, sh = img.height;
 
-    // --- Catalogue des modèles 3D ---
-    const models = [
-        { id: 'f1_default', name: 'Mercedes W16', glb: 'f1.glb', thumb: '../f1/assets/f1_base.png', status: 'READY', author: 'Auteur F1 Concept' },
-        { id: 'cadillac', name: 'Cadillac', glb: 'cadillac.glb', thumb: '../f1/assets/cadillac.png', status: 'READY', author: 'Auteur Cadillac' },
-        { id: 'alpine_a521', name: 'Alpine A521', glb: 'generico.glb', thumb: '../f1/assets/generico.png', status: 'READY', author: 'Auteur Alpine' },
-        { id: 'lotus', name: 'Lotus', glb: 'lotus.glb', thumb: '../f1/assets/lotus.png', status: 'READY', author: 'Auteur Lotus' },
-        { id: 'mclaren', name: 'McLaren', glb: 'mclaren.glb', thumb: '../f1/assets/mclaren.png', status: 'READY', author: 'Auteur McLaren' },
-        { id: 'mclaren2', name: 'McLaren #2', glb: 'mclaren2.glb', thumb: '../f1/assets/mclaren2.jpg', status: 'READY', author: 'Auteur McLaren #2' }
-    ];
+    if (imgRatio > boxRatio) {
+        sw = img.height * boxRatio;
+        sx = (img.width - sw) / 2;
+    } else {
+        sh = img.width / boxRatio;
+        sy = (img.height - sh) / 2;
+    }
+    ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+}
 
+// Forme sci-fi à coins biseautés (chamfered)
+function drawChamferedRect(ctx, x, y, w, h, cut = 10) {
+    ctx.beginPath();
+    ctx.moveTo(x + cut, y);
+    ctx.lineTo(x + w - cut, y);
+    ctx.lineTo(x + w, y + cut);
+    ctx.lineTo(x + w, y + h - cut);
+    ctx.lineTo(x + w - cut, y + h);
+    ctx.lineTo(x + cut, y + h);
+    ctx.lineTo(x, y + h - cut);
+    ctx.lineTo(x, y + cut);
+    ctx.closePath();
+}
 
-    // --- État de défilement et d'animation ---
-    let targetIndex = 0;       // Index cible de la 1re carte visible (entier)
-    let scrollOffset = 0;      // Position courante interpolée (décimale)
-    let animStartVal = 0;      // Position au départ de l'animation
-    let animStartTime = 0;     // Timestamp de départ (performance.now)
-    let animTimer = null;      // Identifiant du setInterval actif
-    const ANIM_DURATION = 420; // Durée du glissement en ms
-    let isOpen = false;        // Indique si le panneau est actuellement affiché
-    const maxStart = Math.max(0, models.length - VISIBLE_COUNT);
+export function initHomeMenu({ sceneEl, onSelectItem, onExit }) {
+    if (!sceneEl) return null;
 
-    // --- Préchargement et mise en cache des images miniatures ---
-    const thumbCache = {};
-    models.forEach((m) => {
-        if (!thumbCache[m.thumb]) {
-            const img = new Image();
-            img.src = m.thumb;
-            img.onload = () => render();
-            thumbCache[m.thumb] = img;
-        }
-    });
+    // Dimensions optimisées pour le FOV confortable de la Quest 3
+    const CANVAS_W = 1480;
+    const CANVAS_H = 980;
+    const PLANE_W = 1.84;
+    const PLANE_H = 1.22;
 
-    // --- Canvas 2D et texture dynamique Three.js ---
+    // Marges du double cadre sci-fi et de la barre de boutons du bas
+    const FRAME_X = 24;
+    const FRAME_Y = 24;
+    const FRAME_W = CANVAS_W - FRAME_X * 2;
+    const FRAME_H = CANVAS_H - FRAME_Y * 2;
+
+    const GRID_X = FRAME_X + 20;
+    const GRID_Y = FRAME_Y + 20;
+    const GRID_W = FRAME_W - 40;
+    const GRID_H = 816; // Zone exacte pour la grille 4x4
+
+    const COLS = 4;
+    const VISIBLE_ROWS = 4;
+    const cellW = GRID_W / COLS;
+    const cellH = GRID_H / VISIBLE_ROWS;
+
+    // Bouton "QUITTER" réduit, style sci-fi biseauté en bas à gauche
+    const EXIT_BTN = {
+        x: FRAME_X + 20,
+        y: GRID_Y + GRID_H + 18,
+        w: 210,
+        h: 56
+    };
+
+    // Slider sci-fi "PASSTHROUGH" à côté du bouton QUITTER
+    const SLIDER_RECT = {
+        x: EXIT_BTN.x + EXIT_BTN.w + 48,
+        y: EXIT_BTN.y,
+        w: 420,
+        h: EXIT_BTN.h
+    };
+    let dimLevel = getPassthroughLevel(0.95);
+    let sliderHovered = false;
+    applyPassthroughLevel(dimLevel);
+
+    const menuEntity = document.createElement('a-entity');
+    menuEntity.setAttribute('id', 'home-menu');
+    menuEntity.setAttribute('position', '0 1.28 -1.65');
+    sceneEl.appendChild(menuEntity);
+
+    // Conteneur unique où seront affichées les fenêtres des modules (f1, ADN, ARN...)
+    let moduleContainer = document.getElementById('module-container');
+    if (!moduleContainer) {
+        moduleContainer = document.createElement('a-entity');
+        moduleContainer.setAttribute('id', 'module-container');
+        moduleContainer.setAttribute('visible', 'false');
+        sceneEl.appendChild(moduleContainer);
+    }
+
     const canvas = document.createElement('canvas');
-    canvas.width = W;
-    canvas.height = H;
+    canvas.width = CANVAS_W;
+    canvas.height = CANVAS_H;
     const ctx = canvas.getContext('2d');
-
-    const texture = new window.THREE.CanvasTexture(canvas);
+    const texture = new THREE.CanvasTexture(canvas);
     texture.anisotropy = 8;
 
-    // --- Plan A-Frame portant la texture du carrousel ---
-    const panel = document.createElement('a-plane');
-    panel.setAttribute('id', 'other-f1-model');
-    panel.setAttribute('width', '1.50');
-    panel.setAttribute('height', '0.66');
-    panel.setAttribute('position', '0 1.25 -0.95');
-    panel.setAttribute('visible', 'false');
-    panel.setAttribute('material', {
-        shader: 'flat',
+    const geo = new THREE.PlaneGeometry(PLANE_W, PLANE_H);
+    const mat = new THREE.MeshBasicMaterial({
+        map: texture,
         transparent: true,
-        opacity: 1,
-        depthTest: false,  // Reste lisible devant les autres panneaux
-        depthWrite: false,
-        side: 'double'
+        depthWrite: false
     });
-    sceneEl.appendChild(panel);
+    menuEntity.setObject3D('mesh', new THREE.Mesh(geo, mat));
 
-    // Applique la texture canvas au mesh Three.js une fois l'entité chargée
-    panel.addEventListener('loaded', () => {
-        const mesh = panel.getObject3D('mesh');
-        if (mesh) {
-            mesh.material.map = texture;
-            mesh.material.needsUpdate = true;
-            mesh.renderOrder = 20; // Priorité d'affichage au premier plan
-        }
-    });
+    let items = [];
+    const loadedImages = {};
+    let scrollY = 0;
+    let maxScrollY = 0;
+    let hoveredIndex = -1;
+    let exitHovered = false;
+    let hitZones = [];
+    let isOpen = true;
+    let activeModuleItem = null;
 
-    /**
-     * Force les contrôleurs VR à recalculer la liste des objets cliquables.
-     */
     function refreshRaycasters() {
-        ['hand-right', 'hand-left'].forEach((id) => {
+        ['hand-right', 'hand-left', 'hand-right-tracking', 'hand-left-tracking'].forEach((id) => {
             const h = document.getElementById(id);
             if (h && h.components && h.components.raycaster) {
                 h.components.raycaster.refreshObjects();
@@ -93,319 +349,501 @@ export function initOtherF1Model({ sceneEl, onSelectModel }) {
         });
     }
 
-    /**
-     * Trace un rectangle à coins coupés / biseautés sur le canvas 2D.
-     */
-    function drawChamferRect(x, y, w, h, c = 14) {
-        ctx.beginPath();
-        ctx.moveTo(x + c, y);
-        ctx.lineTo(x + w - c, y);
-        ctx.lineTo(x + w, y + c);
-        ctx.lineTo(x + w, y + h - c);
-        ctx.lineTo(x + w - c, y + h);
-        ctx.lineTo(x + c, y + h);
-        ctx.lineTo(x, y + h - c);
-        ctx.lineTo(x, y + c);
-        ctx.closePath();
-    }
-
-    /**
-     * Anime le défilement horizontal des cartes vers targetIndex (courbe ease-out cubic).
-     */
-    function startAnimation() {
-        if (animTimer) {
-            clearInterval(animTimer);
-            animTimer = null;
-        }
-
-        animStartVal = scrollOffset;
-        animStartTime = performance.now();
-
-        animTimer = setInterval(() => {
-            const elapsed = performance.now() - animStartTime;
-            const t = Math.min(1, elapsed / ANIM_DURATION);
-            const eased = 1 - Math.pow(1 - t, 3); // Décélération douce à la fin
-
-            scrollOffset = animStartVal + (targetIndex - animStartVal) * eased;
-            render();
-
-            if (t >= 1) {
-                scrollOffset = targetIndex;
-                render();
-                clearInterval(animTimer);
-                animTimer = null;
+    function setHitZonesActive(active) {
+        hitZones.forEach((hz) => {
+            if (active) {
+                hz.classList.add('cliquable');
+            } else {
+                hz.classList.remove('cliquable');
             }
-        }, 16); // ~60 FPS, compatible WebXR/VR
+        });
+        refreshRaycasters();
     }
 
-    // Liste dynamique des zones cliquables (reconstruite à chaque render)
-    let hitZones = [];
+    function createHitPlane(x, y, w, h, onEnter, onLeave, onClick) {
+        const btn = document.createElement('a-plane');
+        const worldW = (w / CANVAS_W) * PLANE_W;
+        const worldH = (h / CANVAS_H) * PLANE_H;
+        const worldX = ((x + w / 2) / CANVAS_W - 0.5) * PLANE_W;
+        const worldY = (0.5 - (y + h / 2) / CANVAS_H) * PLANE_H;
 
-    /**
-     * Redessine l'intégralité du carrousel sur le canvas 2D.
-     */
-    function render() {
+        btn.setAttribute('width', worldW);
+        btn.setAttribute('height', worldH);
+        btn.setAttribute('position', `${worldX} ${worldY} 0.008`);
+        btn.setAttribute('material', 'opacity: 0; transparent: true; depthWrite: false;');
+        if (isOpen) btn.classList.add('cliquable');
+
+        btn.addEventListener('mouseenter', onEnter);
+        btn.addEventListener('mouseleave', onLeave);
+        btn.addEventListener('click', onClick);
+
+        menuEntity.appendChild(btn);
+        hitZones.push(btn);
+    }
+
+    function openModule(item) {
+        activeModuleItem = item;
+        close();
+        moduleContainer.setAttribute('visible', 'true');
+
+        if (typeof onSelectItem === 'function') {
+            onSelectItem(item, moduleContainer);
+        }
+        window.dispatchEvent(new CustomEvent('hub:open-module', {
+            detail: { item, container: moduleContainer }
+        }));
+    }
+
+    function returnHome() {
+        activeModuleItem = null;
+        moduleContainer.setAttribute('visible', 'false');
+        dimLevel = getPassthroughLevel(dimLevel);
+        applyPassthroughLevel(dimLevel);
+        open();
+    }
+
+    function updateHitZones() {
+        hitZones.forEach((hz) => hz.remove());
         hitZones = [];
-        const font = UI_FONT;
 
-        ctx.clearRect(0, 0, W, H);
+        // Hitboxes des miniatures visibles
+        items.forEach((item, index) => {
+            const col = index % COLS;
+            const row = Math.floor(index / COLS);
+            const x = GRID_X + col * cellW;
+            const y = GRID_Y + row * cellH - scrollY;
 
-        // 1. Fond principal sombre teinté (UI_THEME.bgPopup) + grille technique identique à f1AnswerCard
+            if (y + cellH < GRID_Y || y > GRID_Y + GRID_H) return;
+
+            const clippedTop = Math.max(y, GRID_Y);
+            const clippedBottom = Math.min(y + cellH, GRID_Y + GRID_H);
+            const visibleH = clippedBottom - clippedTop;
+            if (visibleH <= 10) return;
+
+            createHitPlane(
+                x, clippedTop, cellW, visibleH,
+                () => { hoveredIndex = index; render(); },
+                () => { if (hoveredIndex === index) { hoveredIndex = -1; render(); } },
+                () => { openModule(item); }
+            );
+        });
+
+        // Hitbox du bouton QUITTER
+        createHitPlane(
+            EXIT_BTN.x, EXIT_BTN.y, EXIT_BTN.w, EXIT_BTN.h,
+            () => { exitHovered = true; render(); },
+            () => { exitHovered = false; render(); },
+            () => {
+                if (typeof onExit === 'function') {
+                    onExit();
+                } else if (sceneEl && typeof sceneEl.exitVR === 'function') {
+                    sceneEl.exitVR();
+                }
+            }
+        );
+
+        // Hitboxes du Slider PASSTHROUGH
+        const step = 0.1;
+        createHitPlane(
+            SLIDER_RECT.x, SLIDER_RECT.y, 50, SLIDER_RECT.h,
+            () => { sliderHovered = true; render(); },
+            () => { sliderHovered = false; render(); },
+            () => {
+                dimLevel = applyPassthroughLevel(dimLevel - step);
+                render();
+            }
+        );
+        createHitPlane(
+            SLIDER_RECT.x + SLIDER_RECT.w - 50, SLIDER_RECT.y, 50, SLIDER_RECT.h,
+            () => { sliderHovered = true; render(); },
+            () => { sliderHovered = false; render(); },
+            () => {
+                dimLevel = applyPassthroughLevel(dimLevel + step);
+                render();
+            }
+        );
+
+        refreshRaycasters();
+    }
+
+    function drawExitButton() {
+        const { x, y, w, h } = EXIT_BTN;
+
         ctx.save();
-        drawChamferRect(4, 4, W - 8, H - 8, 22);
-        ctx.fillStyle = UI_THEME.bgPopup;
+        drawChamferedRect(ctx, x, y, w, h, 10);
+        ctx.fillStyle = exitHovered ? UI_THEME.ultraLight : UI_THEME.bgDark;
         ctx.fill();
-        ctx.clip(); // Découpe la grille à l'intérieur du cadre biseauté
 
-        // Grille technique de fond (allégée pour laisser ressortir les F1)
-        ctx.save();
-        ctx.globalAlpha = 0.25; // <-- 0.2 encore plus discret, 0 pour retirer complètement
+        if (exitHovered) {
+            ctx.shadowColor = UI_THEME.baseColor;
+            ctx.shadowBlur = 12;
+        }
+        ctx.strokeStyle = exitHovered ? UI_THEME.baseColor : UI_THEME.light;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Liseré interne très fin
+        drawChamferedRect(ctx, x + 4, y + 4, w - 8, h - 8, 8);
+        ctx.shadowBlur = 0;
         ctx.strokeStyle = UI_THEME.ultraLight;
-        ctx.lineWidth = 1.5;
-        const stepGrid = 44;
-        for (let gx = 4; gx < W - 4; gx += stepGrid) {
-            ctx.beginPath();
-            ctx.moveTo(gx, 4);
-            ctx.lineTo(gx, H - 4);
-            ctx.stroke();
-        }
-        for (let gy = 4; gy < H - 4; gy += stepGrid) {
-            ctx.beginPath();
-            ctx.moveTo(4, gy);
-            ctx.lineTo(W - 4, gy);
-            ctx.stroke();
-        }
-        ctx.restore();
-
-        // Lueur radiale centrale discrète
-        const glow = ctx.createRadialGradient(W / 2, H / 2, 50, W / 2, H / 2, W * 0.55);
-        glow.addColorStop(0, UI_THEME.ultraLight);
-        glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = glow;
-        ctx.fillRect(4, 4, W - 8, H - 8);
-        ctx.restore();
-
-        // Contour extérieur principal
-        drawChamferRect(4, 4, W - 8, H - 8, 22);
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = UI_THEME.baseColor;
+        ctx.lineWidth = 1;
         ctx.stroke();
 
-        // 2. Titre principal en blanc
+        // Flèche retour "←"
+        const arrowX = x + 30;
+        const arrowY = y + h / 2;
         ctx.fillStyle = UI_THEME.text;
-        ctx.font = `700 32px ${font}`;
-        ctx.textAlign = 'left';
-        ctx.fillText('3D MODELS', 44, 60);
-
-        // 3. Bouton Fermer (✕) en haut à droite
-        const closeBox = { x: W - 96, y: 24, w: 56, h: 48 };
-        drawChamferRect(closeBox.x, closeBox.y, closeBox.w, closeBox.h, 8);
-        ctx.fillStyle = UI_THEME.ultraLight;
-        ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = UI_THEME.baseColor;
-        ctx.stroke();
-        ctx.fillStyle = UI_THEME.text;
-        ctx.font = `700 26px ${font}`;
-        ctx.textAlign = 'center';
-        ctx.fillText('✕', closeBox.x + closeBox.w / 2, closeBox.y + 33);
-        hitZones.push({ ...closeBox, action: 'close' });
-
-        // Ligne de séparation sous l'en-tête en blanc légèrement plus épais
         ctx.beginPath();
-        ctx.moveTo(40, 88);
-        ctx.lineTo(W - 40, 88);
-        ctx.strokeStyle = UI_THEME.text;
-        ctx.lineWidth = 3.5;
-        ctx.stroke();
-
-        // 4. Flèches de navigation gauche (‹) et droite (›)
-        const arrowW = 64;
-        const arrowH = 140;
-        const arrowY = 230;
-        const canPrev = targetIndex > 0;
-        const canNext = targetIndex < maxStart;
-
-        // Flèche gauche (‹)
-        const prevBox = { x: 24, y: arrowY, w: arrowW, h: arrowH };
-        drawChamferRect(prevBox.x, prevBox.y, prevBox.w, prevBox.h, 12);
-        ctx.fillStyle = canPrev ? UI_THEME.ultraLight : 'rgba(0, 0, 0, 0.25)';
+        ctx.moveTo(arrowX - 10, arrowY);
+        ctx.lineTo(arrowX + 2, arrowY - 8);
+        ctx.lineTo(arrowX + 2, arrowY - 3);
+        ctx.lineTo(arrowX + 14, arrowY - 3);
+        ctx.lineTo(arrowX + 14, arrowY + 3);
+        ctx.lineTo(arrowX + 2, arrowY + 3);
+        ctx.lineTo(arrowX + 2, arrowY + 8);
+        ctx.closePath();
         ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = canPrev ? UI_THEME.baseColor : UI_THEME.ultraLight;
-        ctx.stroke();
-        ctx.save();
-        ctx.globalAlpha = canPrev ? 1 : 0.35;
+
+        // Texte "QUITTER"
+        ctx.font = `600 22px ${UI_FONT}`;
         ctx.fillStyle = UI_THEME.text;
-        ctx.font = `900 42px ${font}`;
         ctx.textAlign = 'center';
-        ctx.fillText('‹', prevBox.x + prevBox.w / 2, prevBox.y + arrowH / 2 + 14);
+        ctx.textBaseline = 'middle';
+        ctx.fillText('QUITTER', x + w / 2 + 16, y + h / 2 + 1);
         ctx.restore();
-        if (canPrev) hitZones.push({ ...prevBox, action: 'prev' });
+    }
 
-        // Flèche droite (›)
-        const nextBox = { x: W - 24 - arrowW, y: arrowY, w: arrowW, h: arrowH };
-        drawChamferRect(nextBox.x, nextBox.y, nextBox.w, nextBox.h, 12);
-        ctx.fillStyle = canNext ? UI_THEME.ultraLight : 'rgba(0, 0, 0, 0.25)';
-        ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = canNext ? UI_THEME.baseColor : UI_THEME.ultraLight;
-        ctx.stroke();
+    function render() {
+        // Fond totalement transparent
+        ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+
+        // 1. Double cadre sci-fi décalé
         ctx.save();
-        ctx.globalAlpha = canNext ? 1 : 0.35;
-        ctx.fillStyle = UI_THEME.text;
-        ctx.font = `900 42px ${font}`;
-        ctx.textAlign = 'center';
-        ctx.fillText('›', nextBox.x + nextBox.w / 2, nextBox.y + arrowH / 2 + 14);
+        ctx.strokeStyle = UI_THEME.light;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(FRAME_X + 10, FRAME_Y - 10, FRAME_W, FRAME_H);
+
+        ctx.strokeStyle = UI_THEME.baseColor;
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(FRAME_X, FRAME_Y, FRAME_W, FRAME_H);
+
+        const corner = 26;
+        ctx.strokeStyle = UI_THEME.baseColor;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(FRAME_X, FRAME_Y + corner); ctx.lineTo(FRAME_X, FRAME_Y); ctx.lineTo(FRAME_X + corner, FRAME_Y);
+        ctx.moveTo(FRAME_X + FRAME_W - corner, FRAME_Y); ctx.lineTo(FRAME_X + FRAME_W, FRAME_Y); ctx.lineTo(FRAME_X + FRAME_W, FRAME_Y + corner);
+        ctx.moveTo(FRAME_X, FRAME_Y + FRAME_H - corner); ctx.lineTo(FRAME_X, FRAME_Y + FRAME_H); ctx.lineTo(FRAME_X + corner, FRAME_Y + FRAME_H);
+        ctx.moveTo(FRAME_X + FRAME_W - corner, FRAME_Y + FRAME_H); ctx.lineTo(FRAME_X + FRAME_W, FRAME_Y + FRAME_H); ctx.lineTo(FRAME_X + FRAME_W, FRAME_Y + FRAME_H - corner);
+        ctx.stroke();
         ctx.restore();
-        if (canNext) hitZones.push({ ...nextBox, action: 'next' });
 
-        // 5. Zone de défilement découpée (clip) pour les cartes de modèles
-        const areaX = 112;
-        const areaW = W - areaX * 2;
-        const gap = 28;
-        const cardW = (areaW - gap * (VISIBLE_COUNT - 1)) / VISIBLE_COUNT;
-        const cardH = 340;
-        const cardY = 130;
-        const thumbH = 260;
-        const step = cardW + gap;
-
+        // 2. Grille 4x4 mosaïque (zéro espace, coins droits, 100% image)
         ctx.save();
         ctx.beginPath();
-        ctx.rect(areaX - 4, cardY - 6, areaW + 8, cardH + 12);
+        ctx.rect(GRID_X, GRID_Y, GRID_W, GRID_H);
         ctx.clip();
 
-        models.forEach((model, i) => {
-            const x = areaX + (i - scrollOffset) * step;
-            const y = cardY;
+        items.forEach((item, index) => {
+            const col = index % COLS;
+            const row = Math.floor(index / COLS);
+            const x = GRID_X + col * cellW;
+            const y = GRID_Y + row * cellH - scrollY;
 
-            // Ignore les cartes complètement hors de la zone visible
-            if (x + cardW < areaX - 20 || x > areaX + areaW + 20) return;
+            if (y + cellH < GRID_Y - 20 || y > GRID_Y + GRID_H + 20) return;
 
-            // Cadre de la carte transparent (contour uniquement, sans fond)
-            drawChamferRect(x, y, cardW, cardH, 16);
-            ctx.lineWidth = 2.5;
-            ctx.strokeStyle = UI_THEME.light;
-            ctx.stroke();
+            const isHovered = hoveredIndex === index;
+            const scale = isHovered ? 0.94 : 1.0;
+            const drawW = cellW * scale;
+            const drawH = cellH * scale;
+            const drawX = x + (cellW - drawW) / 2;
+            const drawY = y + (cellH - drawH) / 2;
 
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(drawX, drawY, drawW, drawH);
+            ctx.clip();
 
-
-
-            // Miniature du véhicule (ou nom en fallback si l'image n'est pas encore chargée)
-            const img = thumbCache[model.thumb];
-            if (img && img.complete && img.naturalWidth > 0) {
-                const pad = 14;
-                const maxW = cardW - pad * 2;
-                const maxH = thumbH - pad * 2;
-                const ratio = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight);
-                const dw = img.naturalWidth * ratio;
-                const dh = img.naturalHeight * ratio;
-                ctx.drawImage(img, x + (cardW - dw) / 2, y + (thumbH - dh) / 2, dw, dh);
+            const img = loadedImages[item.thumb];
+            if (img) {
+                drawImageCover(ctx, img, drawX, drawY, drawW, drawH);
             } else {
-                ctx.fillStyle = model.status === 'READY' ? UI_THEME.baseColor : UI_THEME.light;
-                ctx.font = `900 28px ${font}`;
-                ctx.textAlign = 'center';
-                ctx.fillText(model.name, x + cardW / 2, y + thumbH / 2 + 10);
+                ctx.fillStyle = UI_THEME.bgDark;
+                ctx.fillRect(drawX, drawY, drawW, drawH);
             }
+            ctx.restore();
 
-            // Nom du modèle en bas de la carte
-            ctx.fillStyle = UI_THEME.text;
-            ctx.font = `700 24px ${font}`;
-            ctx.textAlign = 'center';
-            ctx.fillText(model.name, x + cardW / 2, y + cardH - 28);
-
-            // Zone cliquable limitée à la partie visible dans la fenêtre découpée
-            const hitX = Math.max(areaX, x);
-            const hitRight = Math.min(areaX + areaW, x + cardW);
-            if (hitRight > hitX) {
-                hitZones.push({ x: hitX, y, w: hitRight - hitX, h: cardH, action: 'select', model });
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(drawX, drawY, drawW, drawH);
+            if (isHovered) {
+                ctx.shadowColor = UI_THEME.baseColor;
+                ctx.shadowBlur = 14;
+                ctx.strokeStyle = UI_THEME.baseColor;
+                ctx.lineWidth = 3;
+            } else {
+                ctx.strokeStyle = UI_THEME.ultraLight;
+                ctx.lineWidth = 1;
             }
+            ctx.stroke();
+            ctx.restore();
         });
 
         ctx.restore();
 
-        // 6. Indicateur de position en bas (ex: "1 - 3 / 6")
-        const endShown = Math.min(models.length, targetIndex + VISIBLE_COUNT);
+        // Fine ligne de séparation entre la mosaïque et la barre du bouton
         ctx.save();
-        ctx.globalAlpha = 0.75;
-        ctx.fillStyle = UI_THEME.text;
-        ctx.font = `600 18px ${font}`;
-        ctx.textAlign = 'center';
-        ctx.fillText(`${targetIndex + 1} - ${endShown} / ${models.length}`, W / 2, H - 24);
+        ctx.strokeStyle = UI_THEME.light;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(GRID_X, GRID_Y + GRID_H);
+        ctx.lineTo(GRID_X + GRID_W, GRID_Y + GRID_H);
+        ctx.stroke();
         ctx.restore();
+
+        // 3. Barre de défilement discrète si > 16 miniatures
+        if (maxScrollY > 0) {
+            const trackX = GRID_X + GRID_W + 6;
+            const trackY = GRID_Y;
+            const trackH = GRID_H;
+            const trackW = 4;
+
+            ctx.fillStyle = UI_THEME.ultraLight;
+            ctx.fillRect(trackX, trackY, trackW, trackH);
+
+            const totalH = GRID_H + maxScrollY;
+            const thumbH = Math.max(48, (GRID_H / totalH) * trackH);
+            const thumbY = trackY + (scrollY / maxScrollY) * (trackH - thumbH);
+
+            ctx.fillStyle = UI_THEME.light;
+            ctx.fillRect(trackX, thumbY, trackW, thumbH);
+        }
+
+        // 4. Bouton QUITTER + Slider PASSTHROUGH
+        drawExitButton();
+        drawSciFiSlider(ctx, SLIDER_RECT, dimLevel, {
+            label: 'PASSTHROUGH',
+            hovered: sliderHovered
+        });
 
         texture.needsUpdate = true;
     }
 
-    // --- Gestion des clics sur le plan via les coordonnées UV ---
-    panel.addEventListener('click', (evt) => {
-        if (!isOpen || !evt.detail?.intersection?.uv) return;
-        const uv = evt.detail.intersection.uv;
-        const px = uv.x * W;
-        const py = (1 - uv.y) * H;
+    function loadCatalog() {
+        fetch('data/catalog.json?v=' + Date.now())
+            .then((res) => res.json())
+            .then((data) => {
+                items = [...data].sort((a, b) => new Date(b.date) - new Date(a.date));
 
-        for (const zone of hitZones) {
-            if (px >= zone.x && px <= zone.x + zone.w && py >= zone.y && py <= zone.y + zone.h) {
-                if (zone.action === 'close') {
-                    close();
-                } else if (zone.action === 'prev' && targetIndex > 0) {
-                    targetIndex--;
-                    startAnimation();
-                } else if (zone.action === 'next' && targetIndex < maxStart) {
-                    targetIndex++;
-                    startAnimation();
-                } else if (zone.action === 'select' && onSelectModel) {
-                    onSelectModel(zone.model);
-                }
-                break;
-            }
-        }
-    });
+                const totalRows = Math.ceil(items.length / COLS);
+                const totalHeight = totalRows * cellH;
+                maxScrollY = Math.max(0, totalHeight - GRID_H);
+                scrollY = 0;
 
-    /**
-     * Ouvre le carrousel face à la caméra et active les interactions.
-     */
+                items.forEach((item) => {
+                    if (item.thumb && !loadedImages[item.thumb]) {
+                        const img = new Image();
+                        img.onload = () => {
+                            loadedImages[item.thumb] = img;
+                            render();
+                        };
+                        img.src = item.thumb;
+                    }
+                });
+
+                render();
+                updateHitZones();
+            })
+            .catch((err) => {
+                console.error('Erreur chargement catalog.json :', err);
+                render();
+            });
+    }
+
+    function bindJoystickScroll() {
+        ['hand-right', 'hand-left'].forEach((id) => {
+            const ctrl = document.getElementById(id);
+            if (!ctrl) return;
+            ctrl.addEventListener('thumbstickmoved', (evt) => {
+                if (!isOpen || maxScrollY <= 0) return;
+
+                const axisY = evt.detail.y;
+                if (Math.abs(axisY) < 0.15) return;
+
+                scrollY = Math.max(0, Math.min(maxScrollY, scrollY + axisY * 22));
+                render();
+                updateHitZones();
+            });
+        });
+    }
+
     function open() {
         isOpen = true;
-
-        const cam = sceneEl.camera ? sceneEl.camera.el : document.querySelector('a-camera, [camera]');
-        if (cam && cam.object3D) {
-            const camPos = new window.THREE.Vector3();
-            const camDir = new window.THREE.Vector3();
-            cam.object3D.getWorldPosition(camPos);
-            cam.object3D.getWorldDirection(camDir);
-            camDir.negate();
-            camDir.y = 0;
-            camDir.normalize();
-
-            const targetPos = camPos.clone().add(camDir.multiplyScalar(0.95));
-            panel.object3D.position.copy(targetPos);
-            panel.object3D.lookAt(camPos.x, targetPos.y, camPos.z);
-        }
-
+        menuEntity.setAttribute('visible', 'true');
         render();
-        panel.classList.add('cliquable');
-        panel.setAttribute('visible', 'true');
-        refreshRaycasters();
+        setHitZonesActive(true);
     }
 
-    /**
-     * Ferme le carrousel, stoppe l'animation en cours et désactive les interactions.
-     */
     function close() {
         isOpen = false;
-        if (animTimer) {
-            clearInterval(animTimer);
-            animTimer = null;
-        }
-        panel.classList.remove('cliquable');
-        panel.setAttribute('visible', 'false');
-        refreshRaycasters();
+        hoveredIndex = -1;
+        exitHovered = false;
+        sliderHovered = false;
+        menuEntity.setAttribute('visible', 'false');
+        setHitZonesActive(false);
     }
 
-    // Premier rendu immédiat + re-rendu dès que la police est chargée
-    render();
+    // Permet à n'importe quel module (f1, ADN, ARN...) de revenir au menu Home sans recharger la page
+    window.addEventListener('hub:return-home', returnHome);
+
+    bindJoystickScroll();
+    loadCatalog();
     onFontReady(() => render());
 
-    return { open, close, el: panel };
+    return {
+        el: menuEntity,
+        moduleContainer,
+        open,
+        close,
+        openModule,
+        returnHome,
+        getActiveModule: () => activeModuleItem
+    };
+}
+
+
+
+
+// share/passthroughSlider.js — Slider sci-fi partagé pour ajuster l'opacité du passthrough
+// La valeur est mémorisée dans localStorage pour être appliquée à toutes les fenêtres (Home, F1XR, ADN, etc.)
+
+import { UI_THEME } from './uiTheme.js';
+
+const STORAGE_KEY = 'mr_passthrough_level'; // 0 = 100% passthrough (transparent), 1 = 100% sombre (VR)
+
+export function getPassthroughLevel(defaultValue = 0.95) {
+    try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved !== null) {
+            const val = parseFloat(saved);
+            if (!Number.isNaN(val)) return Math.max(0, Math.min(1, val));
+        }
+    } catch (e) { }
+    return defaultValue;
+}
+
+export function applyPassthroughLevel(level, dimSphereEl) {
+    const clamped = Math.max(0, Math.min(1, level));
+    try {
+        localStorage.setItem(STORAGE_KEY, clamped.toFixed(2));
+    } catch (e) { }
+
+    const target = dimSphereEl || document.getElementById('dim-sphere');
+    if (target) {
+        target.setAttribute('material', 'opacity', clamped);
+        target.setAttribute('visible', clamped > 0.01);
+    }
+    return clamped;
+}
+
+/**
+ * Dessine un slider sci-fi sur un canvas 2D existant
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {Object} rect - { x, y, w, h }
+ * @param {number} value - Valeur entre 0 et 1
+ * @param {Object} opts - { label, hovered }
+ */
+export function drawSciFiSlider(ctx, rect, value, opts = {}) {
+    const { x, y, w, h } = rect;
+    const { label = 'PASSTHROUGH', hovered = false } = opts;
+    const clamped = Math.max(0, Math.min(1, value));
+
+    const arrowSize = Math.round(h * 0.62);
+    const trackX = x + arrowSize + 14;
+    const trackW = w - (arrowSize + 14) * 2;
+    const trackH = Math.round(h * 0.48);
+    const trackY = y + Math.round((h - trackH) / 2);
+    const radius = trackH / 2;
+
+    ctx.save();
+
+    // Label au-dessus à gauche + pourcentage à droite
+    if (label) {
+        ctx.font = '700 13px "Open Sans", "Segoe UI", sans-serif';
+        ctx.fillStyle = UI_THEME.text;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(label, trackX, trackY - 6);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = UI_THEME.baseColor;
+        ctx.fillText(`${Math.round((1 - clamped) * 100)}%`, trackX + trackW, trackY - 6);
+    }
+
+    // Rail sombre
+    ctx.beginPath();
+    ctx.roundRect(trackX, trackY, trackW, trackH, radius);
+    ctx.fillStyle = UI_THEME.bgDark;
+    ctx.fill();
+    ctx.lineWidth = hovered ? 2.5 : 1.8;
+    ctx.strokeStyle = hovered ? UI_THEME.baseColor : UI_THEME.light;
+    ctx.stroke();
+
+    // Petits accents en haut et en bas du rail
+    ctx.fillStyle = UI_THEME.light;
+    ctx.fillRect(trackX + 26, trackY - 4, trackW * 0.28, 3);
+    ctx.fillRect(trackX + trackW * 0.62, trackY + trackH + 1, trackW * 0.28, 3);
+
+    // Barre interne lumineuse (dégradé à partir des 3 niveaux du thème)
+    const fillW = Math.max(trackH, trackW * clamped);
+    const grad = ctx.createLinearGradient(trackX, trackY, trackX, trackY + trackH);
+    grad.addColorStop(0, UI_THEME.text);
+    grad.addColorStop(0.45, UI_THEME.baseColor);
+    grad.addColorStop(1, UI_THEME.light);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(trackX + 3, trackY + 3, Math.max(6, fillW - 6), trackH - 6, radius - 2);
+    ctx.shadowColor = UI_THEME.baseColor;
+    ctx.shadowBlur = hovered ? 16 : 10;
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.restore();
+
+    // Flèche gauche (◀)
+    const lx = x + arrowSize / 2;
+    const cy = y + h / 2;
+    ctx.save();
+    ctx.shadowColor = UI_THEME.baseColor;
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = UI_THEME.baseColor;
+    ctx.beginPath();
+    ctx.moveTo(lx - 8, cy);
+    ctx.lineTo(lx + 7, cy - 10);
+    ctx.lineTo(lx + 7, cy + 10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Flèche droite (▶)
+    const rx = x + w - arrowSize / 2;
+    ctx.save();
+    ctx.shadowColor = UI_THEME.baseColor;
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = UI_THEME.baseColor;
+    ctx.beginPath();
+    ctx.moveTo(rx + 8, cy);
+    ctx.lineTo(rx - 7, cy - 10);
+    ctx.lineTo(rx - 7, cy + 10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    ctx.restore();
+
+    return {
+        leftArrow: { x, y, w: arrowSize + 10, h },
+        track: { x: trackX, y: y, w: trackW, h },
+        rightArrow: { x: x + w - (arrowSize + 10), y, w: arrowSize + 10, h }
+    };
 }
