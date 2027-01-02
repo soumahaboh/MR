@@ -343,18 +343,37 @@ export function initHomeMenu({ sceneEl, onSelectItem, onExit }) {
         ctx.save();
         drawChamferedRect(ctx, x, y, w, h, cut);
 
-        // Clip intérieur pour l'image + léger voile sombre
+        // Clip intérieur
         ctx.save();
         ctx.clip();
+
         const img = loadedImages[item.thumb];
         if (img) {
-            drawImageCover(ctx, img, x, y, w, h);
-            ctx.fillStyle = isHovered ? 'rgba(5, 12, 20, 0.22)' : 'rgba(5, 12, 20, 0.42)';
-            ctx.fillRect(x, y, w, h);
+            // Affiche l'image ENTIÈRE (sans la couper ni l'assombrir)
+            const pad = 18;
+            const imgRatio = img.width / img.height;
+            const boxW = w - pad * 2;
+            const boxH = h - pad * 2 - 64; // réserve de la place en bas pour le texte
+            const boxRatio = boxW / boxH;
+
+            let dw = boxW, dh = boxH;
+            if (imgRatio > boxRatio) {
+                dh = boxW / imgRatio;
+            } else {
+                dw = boxH * imgRatio;
+            }
+            const dx = x + (w - dw) / 2;
+            const dy = y + pad + (boxH - dh) / 2;
+            ctx.drawImage(img, dx, dy, dw, dh);
         } else {
             ctx.fillStyle = isHovered ? UI_THEME.ultraLight : UI_THEME.bgDark;
             ctx.fillRect(x, y, w, h);
         }
+
+        // Bandeau discret en bas pour le titre
+        ctx.fillStyle = 'rgba(5, 12, 20, 0.75)';
+        ctx.fillRect(x, y + h - 76, w, 76);
+
         ctx.restore();
 
         // Double cadre sci-fi biseauté
@@ -371,18 +390,18 @@ export function initHomeMenu({ sceneEl, onSelectItem, onExit }) {
         ctx.lineWidth = 1.5;
         ctx.stroke();
 
-        // Titre & sous-titre avec ombre portée pour la lisibilité sur photo
+        // Titre & sous-titre en bas dans le bandeau
         ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
-        ctx.shadowBlur = 12;
-        ctx.font = `700 40px ${UI_FONT}`;
+        ctx.shadowBlur = 8;
+        ctx.font = `700 30px ${UI_FONT}`;
         ctx.fillStyle = UI_THEME.text;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(item.title, x + w / 2, y + h / 2 - 14);
+        ctx.fillText(item.title, x + w / 2, y + h - 50);
 
-        ctx.font = `500 22px ${UI_FONT}`;
+        ctx.font = `500 18px ${UI_FONT}`;
         ctx.fillStyle = UI_THEME.baseColor;
-        ctx.fillText(item.subtitle, x + w / 2, y + h / 2 + 28);
+        ctx.fillText(item.subtitle, x + w / 2, y + h - 22);
 
         ctx.restore();
     }
