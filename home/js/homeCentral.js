@@ -1,4 +1,4 @@
-// js/hubMenu.js — Hub central à 4 catégories (grille 2x2 sci-fi biseautée) + bouton Quitter + Slider Passthrough
+// js/homeCentral.js — Hub central à 4 catégories (design maquette sci-fi + images assets/)
 
 import { getPassthroughLevel, applyPassthroughLevel, drawSciFiSlider } from '../../share/passthroughSlider.js?v=1';
 import { UI_FONT, onFontReady } from '../../share/fonts.js';
@@ -20,7 +20,7 @@ function drawImageCover(ctx, img, x, y, w, h) {
 }
 
 // Forme sci-fi à coins biseautés (chamfered)
-function drawChamferedRect(ctx, x, y, w, h, cut = 18) {
+function drawChamferedRect(ctx, x, y, w, h, cut = 22) {
     ctx.beginPath();
     ctx.moveTo(x + cut, y);
     ctx.lineTo(x + w - cut, y);
@@ -41,41 +41,40 @@ export function initHomeMenu({ sceneEl, onSelectItem, onExit }) {
     const PLANE_W = 1.84;
     const PLANE_H = 1.22;
 
-    const FRAME_X = 24;
-    const FRAME_Y = 24;
+    const FRAME_X = 28;
+    const FRAME_Y = 28;
     const FRAME_W = CANVAS_W - FRAME_X * 2;
     const FRAME_H = CANVAS_H - FRAME_Y * 2;
 
     // Zone du titre en haut
-    const HEADER_H = 92;
+    const HEADER_Y = FRAME_Y + 62;
 
-    // Grille 2x2 centrée avec espacement sci-fi
+    // Grille 2x2 centrée avec espacement
     const COLS = 2;
-    const ROWS = 2;
-    const GAP_X = 48;
-    const GAP_Y = 36;
+    const GAP_X = 52;
+    const GAP_Y = 38;
 
-    const GRID_X = FRAME_X + 110;
-    const GRID_Y = FRAME_Y + HEADER_H + 14;
-    const GRID_W = FRAME_W - 220;
-    const GRID_H = 696;
+    const GRID_X = FRAME_X + 100;
+    const GRID_Y = FRAME_Y + 132;
+    const GRID_W = FRAME_W - 200;
+    const GRID_H = 636;
 
     const cardW = (GRID_W - GAP_X) / COLS;
-    const cardH = (GRID_H - GAP_Y) / ROWS;
+    const cardH = (GRID_H - GAP_Y) / 2;
 
-    // Barre du bas (intacte : QUITTER + PASSTHROUGH)
+    // Barre du bas (QUITTER + PASSTHROUGH)
     const BOTTOM_LINE_Y = GRID_Y + GRID_H + 34;
     const EXIT_BTN = {
-        x: FRAME_X + 20,
-        y: BOTTOM_LINE_Y + 18,
-        w: 210,
-        h: 56
+        x: GRID_X,
+        y: BOTTOM_LINE_Y + 22,
+        w: 230,
+        h: 62
     };
 
     const SLIDER_RECT = {
-        x: EXIT_BTN.x + EXIT_BTN.w + 48,
+        x: GRID_X + GRID_W - 440,
         y: EXIT_BTN.y,
-        w: 420,
+        w: 440,
         h: EXIT_BTN.h
     };
     let dimLevel = getPassthroughLevel(0.95);
@@ -110,19 +109,32 @@ export function initHomeMenu({ sceneEl, onSelectItem, onExit }) {
     });
     menuEntity.setObject3D('mesh', new THREE.Mesh(geo, mat));
 
-    // Les 4 catégories par défaut (tu pourras les charger depuis un JSON à l'étape suivante)
-    let items = [
-        { id: 'tech', title: 'TECH', subtitle: 'F1, ingénierie & machines', thumb: '' },
-        { id: 'cosmos', title: 'COSMOS', subtitle: 'Planètes, étoiles & espace', thumb: '' },
-        { id: 'animal', title: 'ANIMAL', subtitle: 'Biologie, ADN & protéines', thumb: '' },
-        { id: 'historique', title: 'HISTORIQUE', subtitle: 'Patrimoine & monuments', thumb: '' }
+    // Les 4 catégories pointant directement vers home/assets/*.png
+    const items = [
+        { id: 'tech', title: 'TECH', subtitle: 'F1, ingénierie & machines', thumb: 'assets/tech.png' },
+        { id: 'cosmos', title: 'COSMOS', subtitle: 'Planètes, étoiles & espace', thumb: 'assets/space.png' },
+        { id: 'animal', title: 'ANIMAL', subtitle: 'Biologie, ADN & protéines', thumb: 'assets/animal.png' },
+        { id: 'historique', title: 'HISTORIQUE', subtitle: 'Patrimoine & monuments', thumb: 'assets/history.png' }
     ];
+
     const loadedImages = {};
     let hoveredIndex = -1;
     let exitHovered = false;
     let hitZones = [];
     let isOpen = true;
     let activeModuleItem = null;
+
+    // Préchargement des 4 miniatures
+    items.forEach((item) => {
+        if (item.thumb && !loadedImages[item.thumb]) {
+            const img = new Image();
+            img.onload = () => {
+                loadedImages[item.thumb] = img;
+                render();
+            };
+            img.src = item.thumb;
+        }
+    });
 
     function refreshRaycasters() {
         ['hand-right', 'hand-left', 'hand-right-tracking', 'hand-left-tracking'].forEach((id) => {
@@ -188,7 +200,7 @@ export function initHomeMenu({ sceneEl, onSelectItem, onExit }) {
         hitZones = [];
 
         // Hitboxes des 4 cartes biseautées
-        items.slice(0, 4).forEach((item, index) => {
+        items.forEach((item, index) => {
             const col = index % COLS;
             const row = Math.floor(index / COLS);
             const x = GRID_X + col * (cardW + GAP_X);
@@ -202,7 +214,7 @@ export function initHomeMenu({ sceneEl, onSelectItem, onExit }) {
             );
         });
 
-        // Hitbox du bouton QUITTER (intact)
+        // Hitbox du bouton QUITTER
         createHitPlane(
             EXIT_BTN.x, EXIT_BTN.y, EXIT_BTN.w, EXIT_BTN.h,
             () => { exitHovered = true; render(); },
@@ -216,10 +228,10 @@ export function initHomeMenu({ sceneEl, onSelectItem, onExit }) {
             }
         );
 
-        // Hitboxes du Slider PASSTHROUGH (intact)
+        // Hitboxes du Slider PASSTHROUGH
         const step = 0.1;
         createHitPlane(
-            SLIDER_RECT.x, SLIDER_RECT.y, 50, SLIDER_RECT.h,
+            SLIDER_RECT.x, SLIDER_RECT.y, 56, SLIDER_RECT.h,
             () => { sliderHovered = true; render(); },
             () => { sliderHovered = false; render(); },
             () => {
@@ -228,7 +240,7 @@ export function initHomeMenu({ sceneEl, onSelectItem, onExit }) {
             }
         );
         createHitPlane(
-            SLIDER_RECT.x + SLIDER_RECT.w - 50, SLIDER_RECT.y, 50, SLIDER_RECT.h,
+            SLIDER_RECT.x + SLIDER_RECT.w - 56, SLIDER_RECT.y, 56, SLIDER_RECT.h,
             () => { sliderHovered = true; render(); },
             () => { sliderHovered = false; render(); },
             () => {
@@ -240,29 +252,164 @@ export function initHomeMenu({ sceneEl, onSelectItem, onExit }) {
         refreshRaycasters();
     }
 
+    function drawMainFrame() {
+        const cut = 46;
+
+        ctx.save();
+        // Fond verre sombre semi-transparent
+        drawChamferedRect(ctx, FRAME_X, FRAME_Y, FRAME_W, FRAME_H, cut);
+        ctx.fillStyle = UI_THEME.bgDark;
+        ctx.fill();
+
+        // Bordure externe principale avec lueur
+        ctx.shadowColor = UI_THEME.baseColor;
+        ctx.shadowBlur = 20;
+        ctx.strokeStyle = UI_THEME.baseColor;
+        ctx.lineWidth = 4;
+        ctx.stroke();
+
+        // Liseré interne fin
+        ctx.shadowBlur = 0;
+        drawChamferedRect(ctx, FRAME_X + 12, FRAME_Y + 12, FRAME_W - 24, FRAME_H - 24, cut - 8);
+        ctx.strokeStyle = UI_THEME.light;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // Barres lumineuses de renfort en haut et en bas (look maquette)
+        ctx.strokeStyle = UI_THEME.baseColor;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(FRAME_X + 180, FRAME_Y + 4);
+        ctx.lineTo(FRAME_X + 430, FRAME_Y + 4);
+        ctx.moveTo(FRAME_X + FRAME_W - 430, FRAME_Y + 4);
+        ctx.lineTo(FRAME_X + FRAME_W - 180, FRAME_Y + 4);
+        ctx.moveTo(FRAME_X + 260, FRAME_Y + FRAME_H - 4);
+        ctx.lineTo(FRAME_X + FRAME_W - 260, FRAME_Y + FRAME_H - 4);
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    function drawHeader() {
+        const title = 'CHOISIR UNE CATÉGORIE';
+        ctx.save();
+        ctx.font = `700 40px ${UI_FONT}`;
+        const textW = ctx.measureText(title).width;
+        const padX = 36;
+        const boxH = 68;
+        const boxX = (CANVAS_W - textW) / 2 - padX;
+        const boxY = HEADER_Y - boxH / 2;
+        const boxW = textW + padX * 2;
+        const bracket = 18;
+
+        // Lignes latérales qui partent des crochets vers le cadre
+        ctx.strokeStyle = UI_THEME.light;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(FRAME_X + 100, HEADER_Y);
+        ctx.lineTo(boxX - 18, HEADER_Y);
+        ctx.moveTo(boxX + boxW + 18, HEADER_Y);
+        ctx.lineTo(FRAME_X + FRAME_W - 100, HEADER_Y);
+        ctx.stroke();
+
+        // Crochets sci-fi [  ]
+        ctx.strokeStyle = UI_THEME.baseColor;
+        ctx.lineWidth = 3.5;
+        ctx.shadowColor = UI_THEME.baseColor;
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        // Crochet gauche
+        ctx.moveTo(boxX + bracket, boxY);
+        ctx.lineTo(boxX, boxY + 12);
+        ctx.lineTo(boxX, boxY + boxH - 12);
+        ctx.lineTo(boxX + bracket, boxY + boxH);
+        // Crochet droit
+        ctx.moveTo(boxX + boxW - bracket, boxY);
+        ctx.lineTo(boxX + boxW, boxY + 12);
+        ctx.lineTo(boxX + boxW, boxY + boxH - 12);
+        ctx.lineTo(boxX + boxW - bracket, boxY + boxH);
+        ctx.stroke();
+
+        // Texte du titre
+        ctx.fillStyle = UI_THEME.baseColor;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(title, CANVAS_W / 2, HEADER_Y + 2);
+        ctx.restore();
+    }
+
+    function drawCategoryCard(item, x, y, w, h, isHovered) {
+        const cut = 24;
+
+        ctx.save();
+        drawChamferedRect(ctx, x, y, w, h, cut);
+
+        // Clip intérieur pour l'image + léger voile sombre
+        ctx.save();
+        ctx.clip();
+        const img = loadedImages[item.thumb];
+        if (img) {
+            drawImageCover(ctx, img, x, y, w, h);
+            ctx.fillStyle = isHovered ? 'rgba(5, 12, 20, 0.22)' : 'rgba(5, 12, 20, 0.42)';
+            ctx.fillRect(x, y, w, h);
+        } else {
+            ctx.fillStyle = isHovered ? UI_THEME.ultraLight : UI_THEME.bgDark;
+            ctx.fillRect(x, y, w, h);
+        }
+        ctx.restore();
+
+        // Double cadre sci-fi biseauté
+        drawChamferedRect(ctx, x, y, w, h, cut);
+        ctx.shadowColor = UI_THEME.baseColor;
+        ctx.shadowBlur = isHovered ? 22 : 10;
+        ctx.strokeStyle = isHovered ? UI_THEME.baseColor : UI_THEME.light;
+        ctx.lineWidth = isHovered ? 4 : 2.8;
+        ctx.stroke();
+
+        ctx.shadowBlur = 0;
+        drawChamferedRect(ctx, x + 7, y + 7, w - 14, h - 14, cut - 5);
+        ctx.strokeStyle = UI_THEME.ultraLight;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // Titre & sous-titre avec ombre portée pour la lisibilité sur photo
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
+        ctx.shadowBlur = 12;
+        ctx.font = `700 40px ${UI_FONT}`;
+        ctx.fillStyle = UI_THEME.text;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(item.title, x + w / 2, y + h / 2 - 14);
+
+        ctx.font = `500 22px ${UI_FONT}`;
+        ctx.fillStyle = UI_THEME.baseColor;
+        ctx.fillText(item.subtitle, x + w / 2, y + h / 2 + 28);
+
+        ctx.restore();
+    }
+
     function drawExitButton() {
         const { x, y, w, h } = EXIT_BTN;
 
         ctx.save();
-        drawChamferedRect(ctx, x, y, w, h, 10);
+        drawChamferedRect(ctx, x, y, w, h, 14);
         ctx.fillStyle = exitHovered ? UI_THEME.ultraLight : UI_THEME.bgDark;
         ctx.fill();
 
         if (exitHovered) {
             ctx.shadowColor = UI_THEME.baseColor;
-            ctx.shadowBlur = 12;
+            ctx.shadowBlur = 14;
         }
         ctx.strokeStyle = exitHovered ? UI_THEME.baseColor : UI_THEME.light;
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2.5;
         ctx.stroke();
 
-        drawChamferedRect(ctx, x + 4, y + 4, w - 8, h - 8, 8);
+        drawChamferedRect(ctx, x + 5, y + 5, w - 10, h - 10, 10);
         ctx.shadowBlur = 0;
         ctx.strokeStyle = UI_THEME.ultraLight;
         ctx.lineWidth = 1;
         ctx.stroke();
 
-        const arrowX = x + 30;
+        const arrowX = x + 36;
         const arrowY = y + h / 2;
         ctx.fillStyle = UI_THEME.text;
         ctx.beginPath();
@@ -276,7 +423,7 @@ export function initHomeMenu({ sceneEl, onSelectItem, onExit }) {
         ctx.closePath();
         ctx.fill();
 
-        ctx.font = `600 22px ${UI_FONT}`;
+        ctx.font = `600 24px ${UI_FONT}`;
         ctx.fillStyle = UI_THEME.text;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -284,114 +431,19 @@ export function initHomeMenu({ sceneEl, onSelectItem, onExit }) {
         ctx.restore();
     }
 
-    function drawCategoryCard(item, x, y, w, h, isHovered) {
-        const cut = 22;
-
-        ctx.save();
-        drawChamferedRect(ctx, x, y, w, h, cut);
-
-        // Clip intérieur pour l'image ou le fond teinté transparent
-        ctx.save();
-        ctx.clip();
-        const img = item.thumb ? loadedImages[item.thumb] : null;
-        if (img) {
-            drawImageCover(ctx, img, x, y, w, h);
-            // Légère teinte sombre pour faire ressortir le titre
-            ctx.fillStyle = isHovered ? 'rgba(5, 12, 20, 0.25)' : 'rgba(5, 12, 20, 0.45)';
-            ctx.fillRect(x, y, w, h);
-        } else {
-            ctx.fillStyle = isHovered ? UI_THEME.ultraLight : UI_THEME.bgDark;
-            ctx.fillRect(x, y, w, h);
-        }
-        ctx.restore();
-
-        // Bordure sci-fi externe biseautée
-        drawChamferedRect(ctx, x, y, w, h, cut);
-        if (isHovered) {
-            ctx.shadowColor = UI_THEME.baseColor;
-            ctx.shadowBlur = 18;
-        }
-        ctx.strokeStyle = isHovered ? UI_THEME.baseColor : UI_THEME.light;
-        ctx.lineWidth = isHovered ? 3.5 : 2.5;
-        ctx.stroke();
-
-        // Double liseré interne biseauté
-        ctx.shadowBlur = 0;
-        drawChamferedRect(ctx, x + 7, y + 7, w - 14, h - 14, cut - 4);
-        ctx.strokeStyle = UI_THEME.ultraLight;
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
-
-        // Titre de la catégorie centré
-        ctx.font = `700 38px ${UI_FONT}`;
-        ctx.fillStyle = UI_THEME.text;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(item.title, x + w / 2, y + h / 2 - (item.subtitle ? 14 : 0));
-
-        // Sous-titre discret
-        if (item.subtitle) {
-            ctx.font = `500 20px ${UI_FONT}`;
-            ctx.fillStyle = UI_THEME.baseColor;
-            ctx.fillText(item.subtitle, x + w / 2, y + h / 2 + 28);
-        }
-
-        ctx.restore();
-    }
-
     function render() {
         ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
 
-        // 1. Double cadre sci-fi décalé
-        ctx.save();
-        ctx.strokeStyle = UI_THEME.light;
-        ctx.lineWidth = 2;
-        ctx.strokeRect(FRAME_X + 10, FRAME_Y - 10, FRAME_W, FRAME_H);
+        drawMainFrame();
+        drawHeader();
 
-        ctx.strokeStyle = UI_THEME.baseColor;
-        ctx.lineWidth = 2.5;
-        ctx.strokeRect(FRAME_X, FRAME_Y, FRAME_W, FRAME_H);
-
-        const corner = 26;
-        ctx.strokeStyle = UI_THEME.baseColor;
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(FRAME_X, FRAME_Y + corner); ctx.lineTo(FRAME_X, FRAME_Y); ctx.lineTo(FRAME_X + corner, FRAME_Y);
-        ctx.moveTo(FRAME_X + FRAME_W - corner, FRAME_Y); ctx.lineTo(FRAME_X + FRAME_W, FRAME_Y); ctx.lineTo(FRAME_X + FRAME_W, FRAME_Y + corner);
-        ctx.moveTo(FRAME_X, FRAME_Y + FRAME_H - corner); ctx.lineTo(FRAME_X, FRAME_Y + FRAME_H); ctx.lineTo(FRAME_X + corner, FRAME_Y + FRAME_H);
-        ctx.moveTo(FRAME_X + FRAME_W - corner, FRAME_Y + FRAME_H); ctx.lineTo(FRAME_X + FRAME_W, FRAME_Y + FRAME_H); ctx.lineTo(FRAME_X + FRAME_W, FRAME_Y + FRAME_H - corner);
-        ctx.stroke();
-        ctx.restore();
-
-        // 2. Titre principal en haut
-        ctx.save();
-        ctx.font = `700 36px ${UI_FONT}`;
-        ctx.fillStyle = UI_THEME.baseColor;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.shadowColor = UI_THEME.baseColor;
-        ctx.shadowBlur = 10;
-        ctx.fillText('CHOISIR UNE CATÉGORIE', CANVAS_W / 2, FRAME_Y + HEADER_H / 2 + 6);
-        ctx.restore();
-
-        // 3. Les 4 cartes biseautées (2x2)
-        items.slice(0, 4).forEach((item, index) => {
+        items.forEach((item, index) => {
             const col = index % COLS;
             const row = Math.floor(index / COLS);
             const x = GRID_X + col * (cardW + GAP_X);
             const y = GRID_Y + row * (cardH + GAP_Y);
             drawCategoryCard(item, x, y, cardW, cardH, hoveredIndex === index);
         });
-
-        // 4. Ligne de séparation + barre du bas (intacte)
-        ctx.save();
-        ctx.strokeStyle = UI_THEME.light;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(FRAME_X + 20, BOTTOM_LINE_Y);
-        ctx.lineTo(FRAME_X + FRAME_W - 20, BOTTOM_LINE_Y);
-        ctx.stroke();
-        ctx.restore();
 
         drawExitButton();
         drawSciFiSlider(ctx, SLIDER_RECT, dimLevel, {
