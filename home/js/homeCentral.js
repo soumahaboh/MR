@@ -347,13 +347,22 @@ export function initHomeMenu({ sceneEl, onSelectItem, onExit }) {
         ctx.save();
         ctx.clip();
 
+        // 1. Fond dégradé radial lumineux (effet écran holographique)
+        const cx = x + w / 2;
+        const cy = y + (h - 76) / 2;
+        const grad = ctx.createRadialGradient(cx, cy, 10, cx, cy, w * 0.55);
+        grad.addColorStop(0, isHovered ? UI_THEME.light : UI_THEME.ultraLight);
+        grad.addColorStop(1, UI_THEME.bgDark);
+        ctx.fillStyle = grad;
+        ctx.fillRect(x, y, w, h);
+
+        // 2. Icône centrée et entière (sans la couper ni l'assombrir)
         const img = loadedImages[item.thumb];
         if (img) {
-            // Affiche l'image ENTIÈRE (sans la couper ni l'assombrir)
             const pad = 18;
             const imgRatio = img.width / img.height;
             const boxW = w - pad * 2;
-            const boxH = h - pad * 2 - 64; // réserve de la place en bas pour le texte
+            const boxH = h - pad * 2 - 64;
             const boxRatio = boxW / boxH;
 
             let dw = boxW, dh = boxH;
@@ -365,18 +374,15 @@ export function initHomeMenu({ sceneEl, onSelectItem, onExit }) {
             const dx = x + (w - dw) / 2;
             const dy = y + pad + (boxH - dh) / 2;
             ctx.drawImage(img, dx, dy, dw, dh);
-        } else {
-            ctx.fillStyle = isHovered ? UI_THEME.ultraLight : UI_THEME.bgDark;
-            ctx.fillRect(x, y, w, h);
         }
 
-        // Bandeau discret en bas pour le titre
-        ctx.fillStyle = 'rgba(5, 12, 20, 0.75)';
+        // 3. Bandeau discret en bas pour le titre
+        ctx.fillStyle = 'rgba(5, 12, 20, 0.78)';
         ctx.fillRect(x, y + h - 76, w, 76);
 
         ctx.restore();
 
-        // Double cadre sci-fi biseauté
+        // 4. Double cadre sci-fi biseauté
         drawChamferedRect(ctx, x, y, w, h, cut);
         ctx.shadowColor = UI_THEME.baseColor;
         ctx.shadowBlur = isHovered ? 22 : 10;
@@ -390,7 +396,7 @@ export function initHomeMenu({ sceneEl, onSelectItem, onExit }) {
         ctx.lineWidth = 1.5;
         ctx.stroke();
 
-        // Titre & sous-titre en bas dans le bandeau
+        // 5. Titre & sous-titre en bas dans le bandeau
         ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
         ctx.shadowBlur = 8;
         ctx.font = `700 30px ${UI_FONT}`;
